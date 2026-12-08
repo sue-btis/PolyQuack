@@ -159,6 +159,25 @@ Table run {
   measured_from datetime [note: 'first minute the run may measure: its start for runs created by the measurement step, the minute after the latest decision for a live run that predates it']
 }
 
+Table pair_group_instant {
+  run_id integer [not null, ref: > run.id]
+  group_instant datetime [not null, note: 'one row per group computed, also when no pair qualified; an instant listed here is never ranked again in the run']
+  indexes {
+    (run_id, group_instant) [pk]
+  }
+}
+
+Table pair_group {
+  run_id integer [not null, ref: > run.id]
+  group_instant datetime [not null, note: 'decision instant of the preregistered hour_utc; the group is valid until the next one']
+  pair_id integer [not null, ref: > pair.id]
+  rank integer [not null, note: '1 = highest mean absolute spread; ties by asset symbol']
+  mean_abs_spread real [not null, note: 'mean of |PM rate - HL rate| over lookback_days x 24 hours ending at the group hour, among pairs paired at or before the group instant']
+  indexes {
+    (run_id, group_instant, pair_id) [pk]
+  }
+}
+
 Table excluded_pair {
   run_id integer [not null, ref: > run.id]
   pair_id integer [not null, ref: > pair.id]
@@ -179,7 +198,7 @@ Table decision {
   action text [not null, note: 'open | hold | reverse | close | no_action']
   data_until datetime [not null, note: 'time of the most recent reading used; must be <= hour (BR-004)']
   funding_spread real [note: 'null if any rate is missing (FR-019, BR-001)']
-  cause text [note: 'set on every no_action: missing_rate, no_usable_snapshot, thin_book, missing_fee. hour is the decision instant, the hour plus 21 minutes; data_until falls back to it when nothing was read']
+  cause text [note: 'set on every no_action: missing_rate, no_usable_snapshot, thin_book, missing_fee; also not_selected on a hold or close whose open was barred only because the pair is outside the day's group (not when the last instant or an uncovered leg also barred it). hour is the decision instant, the hour plus 21 minutes; data_until falls back to it when nothing was read']
   indexes {
     (run_id, pair_id, hour) [pk]
   }

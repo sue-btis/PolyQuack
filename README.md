@@ -52,6 +52,16 @@ latest variant has not run, preregistering again replaces it. Fields: `method`, 
 `horizon_days` 28, `criterion.min_annual_net_return_on_collateral` 0.10, `size_per_leg_usd` 1000,
 `leverage` 2, `decision_minute` 21, `snapshot_max_age_seconds` 120. The author chooses the rules
 before the first run; from the variant's first run on, the database rejects any change to it.
+Unknown keys at any level are rejected. `rules` may also hold
+`pair_selection: {"top_k": K, "lookback_days": L, "hour_utc": H}`: once a day, at the decision
+instant of hour H (UTC), the pairs are ranked by mean absolute funding spread over the last L days
+(a pair with fewer than L full days, or delisted, is not ranked) and only the top K may open until
+the next day; open positions of a pair that leaves the group continue under the normal exit rule.
+A barred open is recorded as `hold` and a barred reverse as `close`, with cause `not_selected` when
+selection alone barred it (at the last instant or beside an uncovered leg the decision is the same as
+without selection). Only pairs paired by that instant are ranked. Each day's group is stored in
+`pair_group` and the instant in `pair_group_instant`, even when no pair qualifies, so a day is ranked once. Deploy this code before preregistering a variant with
+`pair_selection`: older code ignores unknown keys and would run the variant without the filter.
 
 `evaluate` starts a live run for each variant without one and decides, for every in-progress run, each
 hour not yet decided: at hour H plus 21 minutes it reads only data with a source time up to that

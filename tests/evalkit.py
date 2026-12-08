@@ -277,6 +277,16 @@ def export_run(db: Database, run_id: int) -> str:
             }
             for position in positions
         ],
+        "groups": rows(
+            "SELECT g.group_instant, a.symbol, g.rank, g.mean_abs_spread FROM pair_group g"
+            " JOIN pair ON pair.id = g.pair_id JOIN asset a ON a.id = pair.asset_id"
+            " WHERE g.run_id = ? ORDER BY g.group_instant, g.rank",
+            run_id,
+        ),
+        "group_instants": rows(
+            "SELECT group_instant FROM pair_group_instant WHERE run_id = ? ORDER BY group_instant",
+            run_id,
+        ),
         "excluded": rows(
             "SELECT a.symbol, e.expected_hours, e.hours_without_funding, e.expected_minutes,"
             " e.minutes_without_snapshot, e.reason FROM excluded_pair e"

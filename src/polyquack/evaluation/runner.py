@@ -43,6 +43,7 @@ MISSING_RATE = "missing_rate"
 NO_USABLE_SNAPSHOT = "no_usable_snapshot"
 THIN_BOOK = "thin_book"
 MISSING_FEE = "missing_fee"
+NOT_SELECTED = "not_selected"
 
 
 class ReevaluationError(Exception):
@@ -226,6 +227,7 @@ def _evaluate_run(
         for row in db.conn.execute("SELECT pair_id, hour FROM decision WHERE run_id = ?", (run.id,))
     }
     blocked: set[int] = set()
+    ensured: set[int] = set()
     last_due = min(latest_due(now_ms, run.rule.decision_minute), run.last_instant_ms)
     for cutoff_ms in range(run.starts_ms, last_due + 1, HOUR_MS):
         status_reader = Reader(db.conn, cutoff_ms)
@@ -244,6 +246,12 @@ def _evaluate_run(
             continue
         _measure(db, run, pairs, cutoff_ms, blocked, summary)
         _accrue(db, run.id, pairs, cutoff_ms, blocked, summary)
+        try:
+            _ensure_group(db, run, pairs, cutoff_ms, ensured)
+        except sqlite3.OperationalError as error:
+            _defer(error, f"group at {iso(cutoff_ms)}", summary)
+            blocked.update(pair.id for pair in due)
+            continue
         for pair in due:
             if pair.id in blocked:
                 continue
@@ -286,11 +294,92 @@ def _with_measure_floor(db: Database, run: LiveRun) -> LiveRun:
     return replace(run, measured_from_ms=from_iso(stored))
 
 
+def _group_instant_ms(run: LiveRun, cutoff_ms: int) -> int | None:
+    """Latest group instant at or before the cutoff, so a run's first decisions use the previous."""
+    selection = run.rule.pair_selection
+    if selection is None:
+        return None
+    offset = selection.hour_utc * HOUR_MS + run.rule.decision_minute * MINUTE_MS
+    return floor_to(cutoff_ms - offset, DAY_MS) + offset
+
+
+def _ensure_group(
+    db: Database, run: LiveRun, pairs: dict[int, Pair], cutoff_ms: int, ensured: set[int]
+) -> None:
+    instant_ms = _group_instant_ms(run, cutoff_ms)
+    if instant_ms is None or instant_ms in ensured:
+        return
+    stored = db.conn.execute(
+        "SELECT 1 FROM pair_group_instant WHERE run_id = ? AND group_instant = ?",
+        (run.id, iso(instant_ms)),
+    ).fetchone()
+    if stored is None:
+        _rank_and_store_group(db, run, pairs, instant_ms)
+    ensured.add(instant_ms)
+
+
+def _stored_group(db: Database, run: LiveRun, cutoff_ms: int) -> frozenset[int] | None:
+    instant_ms = _group_instant_ms(run, cutoff_ms)
+    if instant_ms is None:
+        return None
+    rows = db.conn.execute(
+        "SELECT pair_id FROM pair_group WHERE run_id = ? AND group_instant = ?",
+        (run.id, iso(instant_ms)),
+    )
+    return frozenset(row[0] for row in rows)
+
+
+def _rank_and_store_group(
+    db: Database, run: LiveRun, pairs: dict[int, Pair], instant_ms: int
+) -> None:
+    selection = run.rule.pair_selection
+    assert selection is not None
+    # A Reader of its own: the ranking's reads must not move any decision's data_until.
+    reader = Reader(db.conn, instant_ms)
+    last_hour_ms = instant_ms - run.rule.decision_minute * MINUTE_MS
+    hours = selection.lookback_days * 24
+    first_hour_ms = last_hour_ms - (hours - 1) * HOUR_MS
+    scored: list[tuple[float, str, int]] = []
+    for pair in pairs.values():
+        if pair.paired_ms > instant_ms or (
+            reader.pair_status(pair.polymarket_instrument_id, pair.hyperliquid_instrument_id)
+            == DELISTED
+        ):
+            continue
+        pm_rates = reader.funding_by_hour(
+            pair.polymarket_instrument_id, first_hour_ms, last_hour_ms
+        )
+        hl_rates = reader.funding_by_hour(
+            pair.hyperliquid_instrument_id, first_hour_ms, last_hour_ms
+        )
+        spreads = [
+            abs(pm_rates[hour] - hl_rates[hour]) for hour in pm_rates.keys() & hl_rates.keys()
+        ]
+        if len(spreads) == hours:
+            scored.append((-sum(spreads) / hours, pair.symbol, pair.id))
+    selected = sorted(scored)[: selection.top_k]
+    with db.conn:
+        db.conn.execute(
+            "INSERT INTO pair_group_instant (run_id, group_instant) VALUES (?, ?)",
+            (run.id, iso(instant_ms)),
+        )
+        db.conn.executemany(
+            "INSERT INTO pair_group (run_id, group_instant, pair_id, rank, mean_abs_spread)"
+            " VALUES (?, ?, ?, ?, ?)",
+            [
+                (run.id, iso(instant_ms), pair_id, rank, -negative_mean)
+                for rank, (negative_mean, _, pair_id) in enumerate(selected, start=1)
+            ],
+        )
+
+
 def _decide(db: Database, run: LiveRun, pair: Pair, cutoff_ms: int) -> None:
     reader = Reader(db.conn, cutoff_ms)
+    group = _stored_group(db, run, cutoff_ms)
     held = _held_position(db, run.id, pair.id)
     may_open = cutoff_ms != run.last_instant_ms and not _has_uncovered_leg(db, run.id, pair.id)
-    outcome = _plan(db, reader, run.rule, pair, held, cutoff_ms, may_open)
+    selected = group is None or pair.id in group
+    outcome = _plan(db, reader, run.rule, pair, held, cutoff_ms, may_open, selected)
     _record(db, run, pair.id, cutoff_ms, held, outcome, reader.data_until_ms)
 
 
@@ -322,6 +411,7 @@ def _plan(
     held: HeldPosition | None,
     cutoff_ms: int,
     may_open: bool = True,
+    selected: bool = True,
 ) -> Outcome:
     hour_ms = cutoff_ms - rule.decision_minute * MINUTE_MS
     first_hour_ms = hour_ms - (rule.window_hours - 1) * HOUR_MS
@@ -333,17 +423,22 @@ def _plan(
     spread = spreads[hour_ms]
     mean = sum(spreads.values()) / len(spreads)
     choice = choose(mean, rule.entry, rule.exit, held.side if held else None)
-    if not may_open:
+    cause = None
+    if not may_open or not selected:
         # An open is never made when it could not be managed: at the horizon, or beside a leg
-        # still waiting to be closed.
-        choice = _without_opening(choice)
+        # still waiting to be closed; nor outside the day's group. Selection is named as the
+        # cause only when it alone barred the open.
+        barred = _without_opening(choice)
+        if may_open and barred != choice:
+            cause = NOT_SELECTED
+        choice = barred
     if choice.action == HOLD:
-        return Outcome(HOLD, None, spread, [], None)
+        return Outcome(HOLD, cause, spread, [], None)
     try:
         trades = _plan_trades(db, reader, rule, pair, held, choice)
     except NoAction as no_action:
         return Outcome(NO_ACTION, no_action.cause, spread, [], None)
-    return Outcome(choice.action, None, spread, trades, choice.side)
+    return Outcome(choice.action, cause, spread, trades, choice.side)
 
 
 def _without_opening(choice: Choice) -> Choice:

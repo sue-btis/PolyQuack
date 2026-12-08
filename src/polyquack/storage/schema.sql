@@ -163,6 +163,21 @@ CREATE TABLE IF NOT EXISTS decision (
     PRIMARY KEY (run_id, pair_id, hour)
 );
 
+CREATE TABLE IF NOT EXISTS pair_group_instant (
+    run_id integer NOT NULL REFERENCES run (id),
+    group_instant text NOT NULL,
+    PRIMARY KEY (run_id, group_instant)
+);
+
+CREATE TABLE IF NOT EXISTS pair_group (
+    run_id integer NOT NULL REFERENCES run (id),
+    group_instant text NOT NULL,
+    pair_id integer NOT NULL REFERENCES pair (id),
+    rank integer NOT NULL,
+    mean_abs_spread real NOT NULL,
+    PRIMARY KEY (run_id, group_instant, pair_id)
+);
+
 CREATE TABLE IF NOT EXISTS paper_position (
     id integer PRIMARY KEY,
     run_id integer NOT NULL REFERENCES run (id),

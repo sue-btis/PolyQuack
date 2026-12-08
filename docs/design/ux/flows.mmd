@@ -30,8 +30,11 @@ flowchart TB
     X --> Q[For each non-excluded pair: rates of hour t]
     Q -- one is missing --> R[Decision no_action; null spread]
     Q -- both present --> S[Funding spread]
-    S --> T[Apply preregistration rules with data up to t]
+    S --> T[Apply preregistration rules with data up to t; with a selection rule, the pair must be in the group of the latest group instant]
     T --> U{Action}
+    U -- open or reverse for a pair outside the group of the day --> UN[Hold, or close for a reverse; cause not_selected only when selection alone barred the open, not at the last decision instant or beside an uncovered leg; an open position of the pair continues under the exit rule]
+    UN -- hold --> Y
+    UN -- close of a reverse --> V
     U -- open, close or reverse --> V[Walk the latest book snapshot, at most 120 s old, for the reference size; no snapshot, fee or depth gives no_action with a cause]
     V --> W[Record trade with price, fee and slippage; a leg opened at t collects from t+1]
     U -- open while a leg is uncovered, or at the last decision instant --> UH[Hold: nothing new is opened]

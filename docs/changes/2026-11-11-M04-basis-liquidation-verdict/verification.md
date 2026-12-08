@@ -1,7 +1,7 @@
 # M04 — Basis, liquidation and E1 verdict — Verification
 
 Verdict: Pass
-Acceptance: Pending — the author's acceptance after the VM evidence F-9 (deploy; live-run measurements without ingestion loss; partial re-evaluation and its run time, ASM-2; post-horizon verdict of `reevaluate 1` and a second identical one)
+Acceptance: Accepted — the author, 2026-12-08, «Sí, acepto M04»
 Verified by: reviewer subagent, independent of the implementer (medium)
 Open limitations: None
 
@@ -40,7 +40,7 @@ Reliability: strict
 | F-6 | decision | The live run measures from deploy on | Decided by the author, 2026-11-11, «Desde el despliegue (Recomendado)»; `runner.py:268-288`, `:672`; N9, N10 killed | Implemented as decided (Round 1) |
 | F-7 | decision | DEC-8 baseline = first measured minute that has a basis | Accepted by the author, 2026-11-11, «Sí, la acepto (Recomendado)» | Accepted (L-1) |
 | F-8 | decision | No open at the last decision instant (a reverse becomes a close) | Decided by the author, 2026-11-11, «No abrir + reintentar (Recomendado)»; `runner.py:292`, `:349-354`; N4, N6 killed | Implemented as decided (Round 1) |
-| F-9 | decision | VM evidence for a later session: deploy; live-run measurements from `measured_from` without ingestion loss; partial re-evaluation and its run time (ASM-2, including the per-minute retry); post-horizon (about 2026-12-07) verdict of `reevaluate 1` and a second identical one, in `vm-qa-log.md` | spec Quality Obligations and Done When | Open (VM session) |
+| F-9 | decision | VM evidence for a later session: deploy; live-run measurements from `measured_from` without ingestion loss; partial re-evaluation and its run time (ASM-2, including the per-minute retry); post-horizon (about 2026-12-07) verdict of `reevaluate 1` and a second identical one, in `vm-qa-log.md` | spec Quality Obligations and Done When | Done — `vm-qa-log.md` (2026-12-08): runs 5 and 6 `complete`, verdict `discard` (0.03% a year) identical except `issued_at`; decisions, trades, verdict, exclusions, funding payments and per-minute measurements all identical (`EXCEPT` both ways, `0|0`, AC-7); a re-evaluation with ingestion running deferred 4 writes and ended without a verdict, so ingestion was stopped about 12 minutes |
 | F-10 | defect | Deferral not blocking dependent accrual at the horizon | `runner.py:849-857`; probe: no payment after `closed_at`; F10a, F10b killed | Fixed (Round 2) |
 | F-11 | defect | Missing assertions for Round 1 code (N6, N11, N12, N14) | all killed in pass 3 | Fixed (Round 2) |
 | F-12 | decision | Contract addition `run.measured_from` | `schema.sql:148`, `migration.py:12`, `schema.dbml` | Accepted (L-2) |
@@ -99,6 +99,7 @@ VM QA assigned to a later session (F-9). Local, automated: a lock on the close a
 |---|---|---|---|---|
 | L-1 | F-7 | the author, «Sí, la acepto (Recomendado)» (option selected in the main session) | 2026-11-11 | none |
 | L-2 | F-12 | the author, «Sí, la acepto (Recomendado)» (option selected in the main session) | 2026-11-11 | none |
+| L-3 | ASM-2 (F-9): a 28-day re-evaluation takes about 45 minutes on the VM (8 days measured at 12 min 26 s), above the spec's 15 minutes; ingestion lost no minute | the author, «Aceptar y optimizar aparte (Recomendado)» (option selected in the main session) | 2026-11-17 | done in `docs/changes/2026-11-18-snapshot-index-storage-capacity/` (index on `book_snapshot (instrument_id, source_time)`); verdict re-evaluation 7 min 35 s and 1 min 41 s on 2026-12-08 |
 
 ## Canonical Design Synchronization
 | Artifact | Expected | Observed | Status |

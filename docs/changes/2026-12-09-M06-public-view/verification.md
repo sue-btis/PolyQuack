@@ -1,7 +1,7 @@
 # M06 — Static public view without private data Verification
 
 Verdict: Pass
-Acceptance: Pending — the author's acceptance of the change; VM QA (export on the VM, ASM-1 timing, grep for the real E1/variant 2 values) and the Pages setup and first publication (ASM-2), both assigned to VM QA by the spec
+Acceptance: Accepted — the author, 2026-12-09, «Sí, acepto» (after VM QA and the first publication in vm-qa-log.md; export time on the VM not recorded)
 Verified by: reviewer subagent (high)
 Open limitations: None
 

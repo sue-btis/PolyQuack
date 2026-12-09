@@ -297,7 +297,7 @@ Decision status at follow-up:
 - Resolution: change `docs/changes/2026-10-30-M02-all-pairs-ingestion/` (DEC-2, 2026-11-02), for the fee schedule only: Polymarket fees come from its public fees endpoint and Hyperliquid's base tier from a versioned data file. The visibility and study parts of this finding are not addressed.
 - Resolution (visibility and studies): change `docs/changes/2026-12-09-M06-public-view/` (DEC-5, DEC-8, DEC-9). The command line writes visibility and studies (`polyquack study`, `polyquack visibility`); `architecture.dsl` shows the author loading them. The exporter may read the ingestion tables and the packaged methodology file, and only the studies marked public; it never reads method, variant, run or result tables.
 - Routed to: —
-- Accepted by: pending the author's acceptance of M06
+- Accepted by: the author, 2026-12-09, «Sí, acepto» (M06 acceptance)
 
 ### F-012 — It is not stated how old the order book snapshot used to compute the price can be
 

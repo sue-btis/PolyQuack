@@ -253,3 +253,11 @@ BEGIN SELECT RAISE(ABORT, 'variant preregistration is frozen once first_run_at i
 CREATE TRIGGER IF NOT EXISTS variant_delete_frozen BEFORE DELETE ON variant
 WHEN OLD.first_run_at IS NOT NULL
 BEGIN SELECT RAISE(ABORT, 'variant is frozen once first_run_at is set'); END;
+
+CREATE TABLE IF NOT EXISTS study (
+    id integer PRIMARY KEY,
+    title text NOT NULL UNIQUE,
+    content text NOT NULL,
+    visibility text NOT NULL DEFAULT 'private',
+    updated_at text NOT NULL
+);

@@ -329,7 +329,7 @@ No MVP function requires reacting in under 1 minute. All of them work from a hom
 - SC-003 — The NFR-001 audit comes out with no differences.
 - SC-004 — The NFR-008 test comes out with no violations in E1's run.
 - SC-005 — Re-evaluating E1 with the same data reproduces the exact verdict (NFR-007).
-- SC-006 — The public view is online with the methodology and at least one published study.
+- SC-006 — The public view is online with the methodology and at least one published study. Pending: M06 publishes the methodology and the ingestion status; no study is published yet.
 
 ## 14. Future Product Scope
 
@@ -362,7 +362,7 @@ No MVP function requires reacting in under 1 minute. All of them work from a hom
 | PD-016 | Capital cap for the real-money stage | Open | — | — | — | — | CON-001, §14 |
 | PD-017 | Will the system place orders on its own or stay with alerts? | Open | Decided before the real-money stage | — | — | — | NG-002, §14 |
 | PD-018 | Stage thresholds for strategies other than E1 | Open | Decided when each strategy comes in | — | — | — | BR-009 |
-| PD-019 | Which studies and which parts of the code are published? | Open | The author decides piece by piece, following CON-003 | — | — | — | FR-031 |
+| PD-019 | Which studies and which parts of the code are published? | Open | For M06: the public view publishes the methodology, the ingestion status and the studies the author marks public; E1 stays private and a public method publishes nothing. Later studies and method results: the author decides piece by piece, following CON-003 | Author | 2026-12-09 | «Metodología + ingesta (Recommended)» (M06 shaping) | FR-031, `docs/changes/2026-12-09-M06-public-view/spec.md` |
 | PD-020 | How is the collateral of a run with several simultaneous positions or with hours without positions calculated? | Decided | The maximum collateral committed at the same time during the run | Author | 2026-10-26 | «Maximum used at the same time (Recommended)» | BR-003, FR-016, `docs/design/domain.md` |
 | PD-021 | At what level is the gap limit of PD-013 applied? | Decided | Per pair. A pair that exceeds the limit is left out of the verdict and reported; the run is qualified with the others. Each pair counts only from when it is paired until it is delisted | Author | 2026-10-26 | «Per pair, excluding the pair (Recommended)» | FR-018, PD-013, `docs/design/domain.md`, `docs/design/data/schema.dbml` |
 | PD-022 | What does the book snapshot store if the platform does not deliver depth up to 0.5%? | Decided | Each snapshot stores the levels the platform delivers at full precision, only those within 0.5% of the mid price. The volume at 0.5% is computed with those levels and each side records its reach: the relative distance to the mid of the farthest level delivered. If the reach is less than 0.5%, the volume is truncated at that reach and is read that way; what is missing is never completed or estimated | Author | 2026-10-28 | «B» | FR-006, `docs/design/domain.md`, `docs/design/data/schema.dbml` |

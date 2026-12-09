@@ -47,3 +47,9 @@ Related: CAP-004, CAP-005, FR-027 to FR-033, NFR-009, NFR-011, CON-002, CON-003,
 
 ## Verification / Revisit Trigger
 - An automated test verifies that the generated site contains no parameters, positions or hourly series of private methods (FR-033).
+
+## Amendment — 2026-12-09 (M06, `docs/changes/2026-12-09-M06-public-view/`)
+The decision (Option B) stands. The M06 spec (approved by the author, 2026-12-09, «Apruebo») settles what Option B left open:
+- The site is generated on demand by `polyquack export`, not every hour or every day.
+- Publication is manual, from the author's computer: the site is copied from the VM and pushed to a `gh-pages` branch that holds only the generated site. No token or credential exists on the VM or in the repository.
+- The exporter reads only the ingestion tables and the studies marked public. In this version a public method publishes nothing.

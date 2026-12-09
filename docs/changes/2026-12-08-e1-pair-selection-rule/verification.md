@@ -1,7 +1,7 @@
 # E1 variant 2 — pair selection by rule Verification
 
 Verdict: Pass
-Acceptance: Pending — author acceptance; VM QA (deploy, variant 1 stored text, variant 2 preregistration, 28-day verdict) not yet run
+Acceptance: Accepted — the author, 2026-12-09, «Sí, acepto» (after VM QA: deploy, variant 1 text parses, variant 2 preregistered and running with daily groups; the 28-day verdict is recorded separately after 2027-01-05)
 Verified by: reviewer subagent (medium)
 Open limitations: None
 
@@ -64,7 +64,7 @@ Not applicable (independent verification; Rounds 1 and 2 are recorded in `execut
 ## QA
 1. VM QA (deploy, read variant 1's stored `variant.preregistration` and parse it, preregister variant 2 with K, L, hour, first group stored, 28-day verdict by two identical re-evaluations).
 Expected: as in the spec's Quality Obligations.
-Actual: not run (needs VM access and 28 days). Not a pass.
+Actual (2026-12-09, `vm-qa-log.md`): deploy, ASM-1, preregistration after deploy, first groups stored and opens only inside the group observed on the VM. The 28-day verdict is pending (horizon ends 2027-01-05T22:21Z).
 
 ## Ownership and Scope
 | Workstream | Assigned Write Set | Actual Files | Compliant? |

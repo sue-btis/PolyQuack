@@ -18,6 +18,13 @@ class InvalidPreregistration(ValueError):
 
 
 @dataclass(frozen=True)
+class PairSelection:
+    top_k: int
+    lookback_days: int
+    hour_utc: int
+
+
+@dataclass(frozen=True)
 class Preregistration:
     method: str
     window_hours: int
@@ -29,6 +36,7 @@ class Preregistration:
     snapshot_max_age_s: int
     horizon_days: int
     min_annual_return: float
+    pair_selection: PairSelection | None = None
 
 
 @dataclass(frozen=True)
@@ -42,6 +50,33 @@ def _mapping(value: Any, name: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise InvalidPreregistration(f"{name} must be an object")
     return value
+
+
+def _only_keys(document: dict[str, Any], allowed: set[str], name: str) -> None:
+    unknown = sorted(document.keys() - allowed)
+    if unknown:
+        raise InvalidPreregistration(f"{name} has unknown keys: {', '.join(unknown)}")
+
+
+def _integer(document: dict[str, Any], key: str, low: int, high: int | None = None) -> int:
+    value = document.get(key)
+    if isinstance(value, bool) or not isinstance(value, int) or value < low:
+        raise InvalidPreregistration(f"{key} must be an integer of at least {low}")
+    if high is not None and value > high:
+        raise InvalidPreregistration(f"{key} must be an integer of at most {high}")
+    return value
+
+
+def _pair_selection(rules: dict[str, Any]) -> PairSelection | None:
+    if "pair_selection" not in rules:
+        return None
+    selection = _mapping(rules["pair_selection"], "pair_selection")
+    _only_keys(selection, {"top_k", "lookback_days", "hour_utc"}, "pair_selection")
+    return PairSelection(
+        top_k=_integer(selection, "top_k", 1),
+        lookback_days=_integer(selection, "lookback_days", 1),
+        hour_utc=_integer(selection, "hour_utc", 0, 23),
+    )
 
 
 def _text(document: dict[str, Any], key: str) -> str:
@@ -70,10 +105,24 @@ def parse_preregistration(text: str) -> Preregistration:
         document = _mapping(json.loads(text), "preregistration")
     except json.JSONDecodeError as error:
         raise InvalidPreregistration(f"not valid JSON: {error}") from error
+    _only_keys(
+        document,
+        {
+            "method",
+            "rules",
+            "metric",
+            "horizon_days",
+            "criterion",
+            "size_per_leg_usd",
+            "leverage",
+            "decision_minute",
+            "snapshot_max_age_seconds",
+        },
+        "preregistration",
+    )
     rules = _mapping(document.get("rules"), "rules")
-    window = rules.get("window_hours")
-    if isinstance(window, bool) or not isinstance(window, int) or window < 1:
-        raise InvalidPreregistration("window_hours must be an integer of at least 1")
+    _only_keys(rules, {"window_hours", "entry", "exit", "pair_selection"}, "rules")
+    window = _integer(rules, "window_hours", 1)
     entry = _number(rules, "entry")
     exit_threshold = _number(rules, "exit")
     if not 0 <= exit_threshold < entry:
@@ -81,6 +130,7 @@ def parse_preregistration(text: str) -> Preregistration:
     _text(document, "metric")
     horizon_days = int(_fixed(document, "horizon_days", HORIZON_DAYS))
     criterion = _mapping(document.get("criterion"), "criterion")
+    _only_keys(criterion, {"min_annual_net_return_on_collateral"}, "criterion")
     min_annual_return = _fixed(
         criterion, "min_annual_net_return_on_collateral", CRITERION_ANNUAL_NET_RETURN
     )
@@ -97,6 +147,7 @@ def parse_preregistration(text: str) -> Preregistration:
         ),
         horizon_days=horizon_days,
         min_annual_return=min_annual_return,
+        pair_selection=_pair_selection(rules),
     )
 
 

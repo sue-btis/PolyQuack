@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Polyquack</title>
+<style>
+body{font-family:sans-serif;margin:1.5rem auto;max-width:48rem;padding:0 1rem;line-height:1.5}
+table{border-collapse:collapse;margin-bottom:1rem}
+td,th{border:1px solid #bbb;padding:.3rem .6rem;text-align:left;vertical-align:top}
+</style></head><body>
+<h1>Polyquack</h1>
+<h2>What this is</h2>
+<p>Polyquack records market data from two perpetual futures venues, Polymarket Perps and Hyperliquid, and tests on paper whether a funding-rate strategy would have made money after costs. Nothing here is advice, and no real money is traded.</p>
+<h2>What is recorded</h2>
+<p>Every hour the funding rate of each instrument. Every minute the best bid and ask and the depth of the order book, and the mark and index prices. Only pairs listed on both venues are followed.</p>
+<p>When a source fails to deliver, the missing interval is recorded as a gap with its cause. A gap is never filled with an estimate. The status table below shows, per venue and kind of data, the latest reading, whether it is up to date, and the gaps of the last day.</p>
+<h2>How a method is tested</h2>
+<p>A method is a rule for opening and closing paired positions: short on the venue whose funding rate is higher and long on the other, so that price moves roughly cancel and the funding difference is collected. The rule is written down and registered before it runs. Once its first run starts, the registration is frozen and cannot be edited. A changed rule is a new variant, and every variant ever tested is counted against the result.</p>
+<p>Each hour, at a fixed minute after the hour, the method looks at the funding spread between the two venues, the difference of their rates, averaged over a trailing window. It opens a position when the spread exceeds an entry threshold, closes it when the spread falls below a lower exit threshold, and reverses it when the spread exceeds the entry threshold on the opposite side. The two thresholds differ on purpose, so that a position does not flip on noise.</p>
+<p>The decision uses only data that existed at that instant. Nothing recorded later is read.</p>
+<h2>How a position is priced</h2>
+<p>Orders are filled as a taker, by walking the recorded order book level by level from the best price, so a larger order pays a worse average price. Each fill pays the venue&#x27;s taker fee and is charged the slippage it incurred against the best price. Funding is credited or paid to each open leg at the rate and the price recorded for that hour.</p>
+<p>Every minute, each open position records the basis, the difference between the mark prices of the two legs, and each leg&#x27;s distance to its liquidation level. If a leg&#x27;s mark price crosses its liquidation level, the leg loses its margin, and the other leg is closed through the book.</p>
+<h2>How a result is decided</h2>
+<p>Each test runs for a fixed horizon of 28 days. At the end, the result is the annualised net return on the largest collateral committed at one time, where net means funding received minus fees, slippage, basis changes and liquidation losses. The criterion, fixed in advance, is a net return of at least 10% a year.</p>
+<p>Pairs whose data has too many gaps in the period are excluded, and the exclusion is reported. The result can be recomputed at any time over the stored data, and two recomputations over the same data give the same answer.</p>
+<h2>What is published</h2>
+<p>This page shows the methodology, the state of the data collection, and any studies the author chose to publish. The rules, parameters and results of the methods under test are not published.</p>
+<h2>Ingestion status</h2>
+<p>Data as of 2026-12-09T22:06:00.000Z &middot; page generated 2026-12-09T22:06:29.115Z</p>
+<table><tr><th>Platform</th><th>Source</th><th>Latest reading</th><th>State</th>
+<th>Gaps in the last 24 h</th></tr>
+<tr><td>polymarket_perps</td><td>funding</td><td>2026-12-09T22:00:00.038Z</td><td>Up to date</td><td>none</td></tr>
+<tr><td>polymarket_perps</td><td>book</td><td>2026-12-09T22:05:00.000Z</td><td>Up to date</td><td><div>final book gap 2026-12-09T07:08:00.000Z to 2026-12-09T07:09:00.000Z, cause empty_book</div><div>final book gap 2026-12-09T07:15:00.000Z to 2026-12-09T07:16:00.000Z, cause empty_book</div><div>final book gap 2026-12-09T08:26:00.000Z to 2026-12-09T08:27:00.000Z, cause not_collected</div><div>final book gap 2026-12-09T09:29:00.000Z to 2026-12-09T10:36:00.000Z, cause empty_book</div><div>final book gap 2026-12-09T09:30:00.000Z to 2026-12-09T10:36:00.000Z, cause empty_book</div><div>final book gap 2026-12-09T09:50:00.000Z to 2026-12-09T10:36:00.000Z, cause empty_book</div><div>final book gap 2026-12-09T10:22:00.000Z to 2026-12-09T10:23:00.000Z, cause empty_book</div><div>final book gap 2026-12-09T12:59:00.000Z to 2026-12-09T13:00:00.000Z, cause empty_book</div><div>final book gap 2026-12-09T14:32:00.000Z to 2026-12-09T14:33:00.000Z, cause empty_book</div><div>final book gap 2026-12-09T15:11:00.000Z to 2026-12-09T15:12:00.000Z, cause empty_book</div><div>final book gap 2026-12-09T21:40:00.000Z to 2026-12-09T21:41:00.000Z, cause empty_book</div></td></tr>
+<tr><td>polymarket_perps</td><td>price</td><td>2026-12-09T22:06:00.000Z</td><td>Up to date</td><td><div>final price gap 2026-12-09T08:26:00.000Z to 2026-12-09T08:28:00.000Z, cause not_collected</div></td></tr>
+<tr><td>hyperliquid</td><td>funding</td><td>2026-12-09T22:00:00.060Z</td><td>Up to date</td><td>none</td></tr>
+<tr><td>hyperliquid</td><td>book</td><td>2026-12-09T22:05:00.000Z</td><td>Up to date</td><td><div>final book gap 2026-12-09T08:26:00.000Z to 2026-12-09T08:27:00.000Z, cause not_collected</div></td></tr>
+<tr><td>hyperliquid</td><td>price</td><td>2026-12-09T22:06:00.000Z</td><td>Up to date</td><td><div>final price gap 2026-12-09T08:25:00.000Z to 2026-12-09T08:26:00.000Z, cause late</div><div>final price gap 2026-12-09T08:26:00.000Z to 2026-12-09T08:28:00.000Z, cause not_collected</div></td></tr>
+</table>
+<h2>Studies</h2>
+<p>No public studies yet.</p>
+</body></html>

@@ -13,6 +13,9 @@
 | Book snapshot | Summary of an instrument's order book at one minute: best bid, best ask and cumulative notional on each side up to 0.5% of the mid price, or up to the reach of the levels the platform delivers when they do not extend that far. The reach of a side is the relative distance to the mid price of the farthest level delivered; a volume truncated at its reach is read that way and what is missing is never completed or estimated (PD-022). | FR-006, PD-012 |
 | Funding | Hourly payment between longs and shorts of an instrument. If the rate is positive, longs pay. | FR-004, BR-007 |
 | Funding spread | Polymarket Perps rate minus Hyperliquid rate, for the same pair and the same hour. | FR-019, BR-008 |
+| Cumulative spread | Of a pair in a run: the mean of the funding spread over the variant's window of hours ending at the latest decided hour, the figure the entry and exit rule compares with its thresholds. | M05 |
+| Distance to liquidation of a pair | Of a pair's open position: the smaller of its two legs' latest distances, that is, how close the nearer leg is to its liquidation level. | M05 |
+| Source | Platform and kind of reading (funding, book snapshot or price). It is stale when its latest book snapshot or price is more than 15 minutes old, or when, past the hour after its latest funding hour, the next funding is more than 15 minutes late. | M05 |
 | Fee schedule | Taker and maker fees of a platform, with their effective date. | FR-009 |
 | Method | A concrete way of looking for an edge, with rules and parameters, tested in isolation. E1 is the first. | FR-012 |
 | Variant | A version of a method with its own preregistration. Changing any part of the preregistration creates a variant. | FR-013, FR-014, BR-005 |

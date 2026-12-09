@@ -151,8 +151,8 @@ def evaluate(db: Database, now_ms: int) -> EvaluationSummary:
     summary = EvaluationSummary()
     add_missing_columns(db.conn)
     _start_runs(db, now_ms, summary)
-    pairs = _load_pairs(db)
-    for run in _live_runs(db):
+    pairs = load_pairs(db)
+    for run in live_runs(db):
         _evaluate_run(db, run, pairs, now_ms, summary)
     return summary
 
@@ -191,7 +191,7 @@ def _start_runs(db: Database, now_ms: int, summary: EvaluationSummary) -> None:
         summary.runs_started += 1
 
 
-def _live_runs(db: Database) -> list[LiveRun]:
+def live_runs(db: Database) -> list[LiveRun]:
     rows = db.conn.execute(
         "SELECT r.id, r.starts_at, v.preregistration, r.measured_from FROM run r"
         " JOIN variant v ON v.id = r.variant_id"
@@ -208,7 +208,7 @@ def _live_runs(db: Database) -> list[LiveRun]:
     ]
 
 
-def _load_pairs(db: Database) -> dict[int, Pair]:
+def load_pairs(db: Database) -> dict[int, Pair]:
     rows = db.conn.execute(
         "SELECT pair.id, pair.polymarket_instrument_id, pair.hyperliquid_instrument_id,"
         " pair.paired_at, a.symbol FROM pair JOIN asset a ON a.id = pair.asset_id"
@@ -403,6 +403,20 @@ def _held_position(db: Database, run_id: int, pair_id: int) -> HeldPosition | No
     return None if row is None else HeldPosition(row[0], row[1])
 
 
+def window_spreads(
+    reader: Reader, rule: Preregistration, pair: Pair, hour_ms: int
+) -> dict[int, float]:
+    """Spread (Polymarket minus Hyperliquid) per hour of the rule's window ending at `hour_ms`."""
+    first_hour_ms = hour_ms - (rule.window_hours - 1) * HOUR_MS
+    pm_rates = reader.funding_by_hour(pair.polymarket_instrument_id, first_hour_ms, hour_ms)
+    hl_rates = reader.funding_by_hour(pair.hyperliquid_instrument_id, first_hour_ms, hour_ms)
+    return {hour: pm_rates[hour] - hl_rates[hour] for hour in pm_rates.keys() & hl_rates.keys()}
+
+
+def mean_spread(spreads: dict[int, float]) -> float:
+    return sum(spreads.values()) / len(spreads)
+
+
 def _plan(
     db: Database,
     reader: Reader,
@@ -414,14 +428,11 @@ def _plan(
     selected: bool = True,
 ) -> Outcome:
     hour_ms = cutoff_ms - rule.decision_minute * MINUTE_MS
-    first_hour_ms = hour_ms - (rule.window_hours - 1) * HOUR_MS
-    pm_rates = reader.funding_by_hour(pair.polymarket_instrument_id, first_hour_ms, hour_ms)
-    hl_rates = reader.funding_by_hour(pair.hyperliquid_instrument_id, first_hour_ms, hour_ms)
-    spreads = {hour: pm_rates[hour] - hl_rates[hour] for hour in pm_rates.keys() & hl_rates.keys()}
+    spreads = window_spreads(reader, rule, pair, hour_ms)
     if hour_ms not in spreads:
         return Outcome(NO_ACTION, MISSING_RATE, None, [], None)
     spread = spreads[hour_ms]
-    mean = sum(spreads.values()) / len(spreads)
+    mean = mean_spread(spreads)
     choice = choose(mean, rule.entry, rule.exit, held.side if held else None)
     cause = None
     if not may_open or not selected:
@@ -1002,6 +1013,6 @@ def reevaluate(db: Database, variant_number: int, now_ms: int) -> Reevaluation:
     assert cursor.lastrowid is not None
     run = LiveRun(cursor.lastrowid, from_iso(live[0]), parse_preregistration(text), REEVALUATION)
     summary = EvaluationSummary()
-    _evaluate_run(db, run, _load_pairs(db), now_ms, summary)
+    _evaluate_run(db, run, load_pairs(db), now_ms, summary)
     status = db.conn.execute("SELECT status FROM run WHERE id = ?", (run.id,)).fetchone()[0]
     return Reevaluation(run.id, status, summary)

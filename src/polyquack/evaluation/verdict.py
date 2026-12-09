@@ -20,8 +20,8 @@ MAX_MINUTES_WITHOUT_SNAPSHOT_PERCENT = 10
 AMOUNT_FIELDS = ("funding", "fees", "slippage", "basis", "liquidations")
 
 
-def annual_return(net: float, collateral: float, horizon_days: int) -> float:
-    return net / collateral * 365 / horizon_days
+def annual_return(net: float, collateral: float, days: float) -> float:
+    return net / collateral * 365 / days
 
 
 def outcome_for(annual: float, minimum: float) -> str:
@@ -169,7 +169,7 @@ def _exclusion(reader: Reader, run: RunLike, pair: PairLike) -> Exclusion | None
     return Exclusion(pair.id, len(hours), without_funding, len(minutes), without_snapshot, reason)
 
 
-def _position_amounts(
+def position_amounts(
     db: Database, reader: Reader, run: RunLike, pair: PairLike, position_id: int, side: str
 ) -> Amounts:
     amounts = Amounts()
@@ -237,7 +237,7 @@ def finish_run(
             (run.id, pair.id),
         ).fetchall()
         for position_id, side, notional, leverage, opened_at, closed_at in rows:
-            found_amounts = _position_amounts(db, reader, run, pair, position_id, side)
+            found_amounts = position_amounts(db, reader, run, pair, position_id, side)
             by_pair.setdefault(pair.symbol, Amounts()).add(found_amounts)
             commitments.append(
                 (

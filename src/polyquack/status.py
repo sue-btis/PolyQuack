@@ -1,3 +1,6 @@
+from dataclasses import dataclass
+from typing import Any
+
 from polyquack.storage.db import Database, Target
 from polyquack.times import HOUR_MS, iso
 
@@ -24,23 +27,68 @@ def render_status(db: Database, assets: tuple[str, ...], now_ms: int) -> str:
     return "\n".join(lines)
 
 
-def _target_lines(db: Database, target: Target, now_ms: int) -> list[str]:
+Row = tuple[Any, ...]
+
+
+@dataclass(frozen=True)
+class LatestReadings:
+    funding: Row | None
+    book: Row | None
+    price: Row | None
+
+
+@dataclass
+class GapInterval:
+    kind: str
+    starts_at: str
+    ends_at: str
+    cause: str | None
+    status: str
+    count: int = 1
+
+
+def latest_readings(db: Database, instrument_id: int) -> LatestReadings:
     conn = db.conn
-    funding = conn.execute(
-        "SELECT source_time, rate, received_at FROM funding_reading WHERE instrument_id = ?"
-        " ORDER BY source_time DESC LIMIT 1",
-        (target.instrument_id,),
-    ).fetchone()
-    book = conn.execute(
-        "SELECT minute, best_bid, best_ask, bid_reach, ask_reach FROM book_snapshot"
-        " WHERE instrument_id = ? ORDER BY minute DESC LIMIT 1",
-        (target.instrument_id,),
-    ).fetchone()
-    price = conn.execute(
-        "SELECT minute, mark_price, index_price, source_time FROM price_reading"
-        " WHERE instrument_id = ? ORDER BY minute DESC LIMIT 1",
-        (target.instrument_id,),
-    ).fetchone()
+    return LatestReadings(
+        conn.execute(
+            "SELECT source_time, rate, received_at FROM funding_reading WHERE instrument_id = ?"
+            " ORDER BY source_time DESC LIMIT 1",
+            (instrument_id,),
+        ).fetchone(),
+        conn.execute(
+            "SELECT minute, best_bid, best_ask, bid_reach, ask_reach FROM book_snapshot"
+            " WHERE instrument_id = ? ORDER BY minute DESC LIMIT 1",
+            (instrument_id,),
+        ).fetchone(),
+        conn.execute(
+            "SELECT minute, mark_price, index_price, source_time FROM price_reading"
+            " WHERE instrument_id = ? ORDER BY minute DESC LIMIT 1",
+            (instrument_id,),
+        ).fetchone(),
+    )
+
+
+def recent_gaps(db: Database, instrument_id: int, now_ms: int) -> list[GapInterval]:
+    """Gaps starting in the last 24 h, consecutive intervals of one kind and cause merged."""
+    rows = db.conn.execute(
+        "SELECT kind, starts_at, ends_at, cause, status FROM gap"
+        " WHERE instrument_id = ? AND starts_at >= ? ORDER BY kind, starts_at",
+        (instrument_id, iso(now_ms - DAY_MS)),
+    ).fetchall()
+    merged: list[GapInterval] = []
+    for kind, starts, ends, cause, status in rows:
+        last = merged[-1] if merged else None
+        if last and last.kind == kind and last.ends_at == starts and last.cause == cause:
+            last.ends_at = ends
+            last.count += 1
+        else:
+            merged.append(GapInterval(kind, starts, ends, cause, status))
+    return merged
+
+
+def _target_lines(db: Database, target: Target, now_ms: int) -> list[str]:
+    latest = latest_readings(db, target.instrument_id)
+    funding, book, price = latest.funding, latest.book, latest.price
     lines = [f"  {target.platform} (instrument {target.instrument_id})"]
     lines.append(
         "    funding: none"
@@ -62,22 +110,10 @@ def _target_lines(db: Database, target: Target, now_ms: int) -> list[str]:
 
 
 def _gap_lines(db: Database, target: Target, now_ms: int) -> list[str]:
-    rows = db.conn.execute(
-        "SELECT kind, starts_at, ends_at, cause, status FROM gap"
-        " WHERE instrument_id = ? AND starts_at >= ? ORDER BY kind, starts_at",
-        (target.instrument_id, iso(now_ms - DAY_MS)),
-    ).fetchall()
-    merged: list[list[object]] = []
-    for kind, starts, ends, cause, status in rows:
-        last = merged[-1] if merged else None
-        if last and last[0] == kind and last[2] == starts and last[3] == cause:
-            last[2] = ends
-            last[5] = int(str(last[5])) + 1
-        else:
-            merged.append([kind, starts, ends, cause, status, 1])
-    lines = [f"    gaps in the last 24 h: {sum(int(str(m[5])) for m in merged)} interval(s)"]
+    merged = recent_gaps(db, target.instrument_id, now_ms)
+    lines = [f"    gaps in the last 24 h: {sum(m.count for m in merged)} interval(s)"]
     lines += [
-        f"      {kind} {starts} -> {ends} cause={cause} status={status} ({count})"
-        for kind, starts, ends, cause, status, count in merged
+        f"      {m.kind} {m.starts_at} -> {m.ends_at} cause={m.cause} status={m.status} ({m.count})"
+        for m in merged
     ]
     return lines

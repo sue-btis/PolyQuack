@@ -77,3 +77,11 @@ Ready (repository scope; VM QA follows verification)
 - Checks run (main thread): mypy --strict clean (52 files); ruff check clean; ruff format --check clean; gitleaks no leaks; pytest 357 passed (352 − 1 replaced + 6 parametrized).
 - New diff range: `git diff 2f2416a` + untracked `src/polyquack/dashboard.py`, `tests/test_dashboard.py` (working tree).
 - Preflight delta: `verification.md` saved by the main thread from the pass-2 report.
+
+### Round 3 — after VM QA feedback (2026-12-09)
+- Not a verification correction round: the author decided DEC-13 (a pair without an open position shows "flat" and "—", not "no data") and DEC-14 (pair row shows the gap count and open count; the sources table lists each source's gaps of the last 24 h once, merged across instruments) after seeing the live page. Also README: any free local port for the tunnel, and the VM address instead of a hostname.
+- Files changed: `src/polyquack/dashboard.py`, `tests/test_dashboard.py`, `README.md` (implementer subagent); `spec.md` (DEC-13, DEC-14, main thread).
+- Red evidence (writer-run): 8 new tests failed against the committed `dashboard.py`. Two existing tests were rewritten because DEC-14 changes what they asserted: `test_ac3_only_open_gaps_are_listed_per_source_and_labeled_funding_gaps` → `test_ac3_the_sources_gaps_of_the_last_24_hours_keep_open_ones_identifiable` (sources now list all gaps of 24 h; open ones still labeled), `test_the_pair_gap_row_escapes_its_values` → `test_the_source_gap_row_escapes_its_values` (the gap text moved to the sources table).
+- Mutations (writer-run): list instead of count, dedup removed, "flat" ↔ "no data", open count dropped — all caught; file restored byte-identical.
+- Checks run (main thread): mypy --strict clean (52 files); ruff check clean; ruff format --check clean; gitleaks no leaks; pytest 364 passed.
+- New diff range: `093448d` + working tree.

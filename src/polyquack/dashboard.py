@@ -29,6 +29,10 @@ HOST = "127.0.0.1"
 PORT = 8765
 STALE_AFTER_MS = 15 * MINUTE_MS
 NO_DATA = '<span class="no-data">&#8709; no data</span>'
+NOT_APPLICABLE = (
+    '<span class="na" role="img" aria-label="not applicable" title="not applicable">&mdash;</span>'
+)
+FLAT = "flat"
 
 _SOURCE_KIND_OF_GAP = {"funding": "funding", "book_snapshot": "book", "price": "price"}
 
@@ -39,7 +43,7 @@ class Source:
     kind: str
     latest_ms: int | None
     stale: bool
-    open_gaps: list[GapInterval]
+    gaps: list[GapInterval]
 
 
 @dataclass(frozen=True)
@@ -115,7 +119,11 @@ def _sources(db: Database, targets: list[Target], now_ms: int) -> list[Source]:
     sources: list[Source] = []
     for platform in dict.fromkeys(t.platform for t in targets):
         latest: dict[str, list[int]] = {"funding": [], "book": [], "price": []}
-        open_gaps: dict[str, list[GapInterval]] = {"funding": [], "book": [], "price": []}
+        gaps: dict[str, dict[tuple[str, str, str, str | None, str], GapInterval]] = {
+            "funding": {},
+            "book": {},
+            "price": {},
+        }
         for target in (t for t in targets if t.platform == platform):
             readings = latest_readings(db, target.instrument_id)
             for kind, row in (
@@ -126,13 +134,17 @@ def _sources(db: Database, targets: list[Target], now_ms: int) -> list[Source]:
                 if row is not None:
                     latest[kind].append(from_iso(row[0]))
             for gap in recent_gaps(db, target.instrument_id, now_ms):
-                if gap.status == "open":
-                    open_gaps[_SOURCE_KIND_OF_GAP[gap.kind]].append(gap)
+                key = (gap.kind, gap.starts_at, gap.ends_at, gap.cause, gap.status)
+                gaps[_SOURCE_KIND_OF_GAP[gap.kind]].setdefault(key, gap)
         for kind, moments in latest.items():
             latest_ms = max(moments, default=None)
             sources.append(
                 Source(
-                    platform, kind, latest_ms, _is_stale(kind, latest_ms, now_ms), open_gaps[kind]
+                    platform,
+                    kind,
+                    latest_ms,
+                    _is_stale(kind, latest_ms, now_ms),
+                    sorted(gaps[kind].values(), key=lambda g: g.starts_at),
                 )
             )
     return sources
@@ -276,14 +288,14 @@ def render_html(dashboard: Dashboard) -> str:
 <style>
 body{{font-family:sans-serif;margin:1.5rem}} table{{border-collapse:collapse;margin-bottom:1rem}}
 td,th{{border:1px solid #bbb;padding:.3rem .6rem;text-align:left;vertical-align:top}}
-.no-data{{color:#777;font-style:italic}} .warn{{color:#b00;font-weight:bold}}
+.no-data{{color:#777;font-style:italic}} .na{{color:#555}} .warn{{color:#b00;font-weight:bold}}
 </style></head><body>
 <h1>Polyquack</h1>
 <p>Data as of {_moment(dashboard.data_as_of_ms)} &middot;
 page generated {_text(iso(dashboard.now_ms))}</p>
 <h2>Sources</h2>
 <table><tr><th>Platform</th><th>Source</th><th>Latest reading</th><th>State</th>
-<th>Open gaps</th></tr>
+<th>Gaps in the last 24 h</th></tr>
 {"".join(_source_row(s) for s in dashboard.sources)}</table>
 {runs}
 <h2>Finished runs</h2>
@@ -297,9 +309,9 @@ page generated {_text(iso(dashboard.now_ms))}</p>
 def _source_row(source: Source) -> str:
     state = '<span class="warn">No recent data</span>' if source.stale else "Up to date"
     gaps = "".join(
-        f"<div>open {_text(_SOURCE_KIND_OF_GAP[g.kind])} gap {_text(g.starts_at)} to"
+        f"<div>{_text(g.status)} {_text(_SOURCE_KIND_OF_GAP[g.kind])} gap {_text(g.starts_at)} to"
         f" {_text(g.ends_at)}, cause {_text(g.cause)}</div>"
-        for g in source.open_gaps
+        for g in source.gaps
     )
     return (
         f"<tr><td>{_text(source.platform)}</td><td>{_text(source.kind)}</td>"
@@ -322,29 +334,29 @@ re-evaluation) against the {_text(_percent(run.min_annual_return))} the variant 
 
 
 def _pair_row(pair: PairView) -> str:
-    position = (
-        NO_DATA
-        if pair.side is None or pair.notional is None
-        else f"{_text(pair.side)} Polymarket, {_text(_usd(pair.notional))} per leg,"
-        f" opened {_text(pair.opened_at)}"
-    )
-    gaps = "".join(
-        f"<div>{_text(platform)} {_text(_SOURCE_KIND_OF_GAP[gap.kind])} {_text(gap.starts_at)}"
-        f" to {_text(gap.ends_at)}, {_text(gap.status)}</div>"
-        for platform, gap in pair.gaps
-    )
+    if pair.side is None or pair.notional is None:
+        position, basis, distance = FLAT, NOT_APPLICABLE, NOT_APPLICABLE
+    else:
+        position = (
+            f"{_text(pair.side)} Polymarket, {_text(_usd(pair.notional))} per leg,"
+            f" opened {_text(pair.opened_at)}"
+        )
+        basis = _show(pair.basis, _usd)
+        distance = _show(pair.liquidation_distance, _percent)
+    open_gaps = sum(gap.status == "open" for _, gap in pair.gaps)
+    gaps = f"{len(pair.gaps)} ({open_gaps} open)" if open_gaps else str(len(pair.gaps))
     return (
         f"<tr><td>{_text(pair.symbol)}</td><td>{_show(pair.current_spread, _rate)}</td>"
         f"<td>{_show(pair.cumulative_spread, _rate)}</td><td>{_moment(pair.decision_hour_ms)}</td>"
         f"<td>{position}</td>"
-        f"<td>{_net(pair.amounts)}</td><td>{_show(pair.basis, _usd)}</td>"
-        f"<td>{_show(pair.liquidation_distance, _percent)}</td><td>{gaps or 'none'}</td></tr>\n"
+        f"<td>{_net(pair.amounts)}</td><td>{basis}</td><td>{distance}</td>"
+        f"<td>{gaps if pair.gaps else 'none'}</td></tr>\n"
     )
 
 
 def _net(amounts: Amounts | None) -> str:
     if amounts is None:
-        return NO_DATA
+        return NOT_APPLICABLE
     return (
         f"<strong>{_text(_usd(amounts.net()))} USD</strong><br>"
         f"Funding {_text(_usd(amounts.funding))}, fees -{_text(_usd(amounts.fees))},"

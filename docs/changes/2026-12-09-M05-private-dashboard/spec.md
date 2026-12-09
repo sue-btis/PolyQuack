@@ -48,6 +48,10 @@ Spec decisions (approved with the spec):
 Decided by the author after verification pass 1 (2026-12-09):
 - DEC-12: a pair's current and cumulative spread are taken at the pair's latest decided hour (the hour E1's rule last decided on), and the page shows that hour next to them, so a stopped evaluator is visible.
 
+Decided by the author after VM QA (2026-12-09):
+- DEC-13: a pair without an open position is not "no data": its position shows "flat", and the open-leg basis and distance to liquidation show "—" (not applicable); its net profit shows "—" when the pair has had no position in the run, and its breakdown otherwise. "No data" stays for values that are missing (a missing rate, a NULL basis or distance of an open position).
+- DEC-14: a pair's row shows the number of its gap intervals in the last 24 h (and how many are open) instead of listing them; the sources table lists the gap intervals of the last 24 h once per source (platform × kind), merging the same interval across instruments, which also covers FR-028's open gaps.
+
 Assumptions:
 - ASM-1: the `polyquack` user's read-only connection while ingestion writes causes no deferred ingestion writes; checked by a test with a concurrent writer and in VM QA. Stop if a write fails.
 - ASM-2: a page load over 38 pairs on the ~2 GB database takes well under 5 minutes (NFR-009); measured in VM QA. If it does not, record it (ADR-002 tripwire) rather than adding caching.

@@ -8,8 +8,10 @@ import pytest
 
 from polyquack import cli
 from polyquack.dashboard import (
+    FLAT,
     HOST,
     NO_DATA,
+    NOT_APPLICABLE,
     Dashboard,
     Source,
     gather,
@@ -34,6 +36,7 @@ from polyquack.status import GapInterval
 from polyquack.storage.db import Database
 from polyquack.times import HOUR_MS, MINUTE_MS, iso
 
+from .conftest import seed_pairs
 from .evalkit import (
     H0,
     decision_at,
@@ -218,18 +221,94 @@ def test_ac3_a_source_without_readings_is_stale_and_has_no_latest_time(db: Datab
     assert (source.latest_ms, source.stale) == (None, True)
 
 
-def test_ac3_only_open_gaps_are_listed_per_source_and_labeled_funding_gaps(db: Database) -> None:
+def test_ac3_the_sources_gaps_of_the_last_24_hours_keep_open_ones_identifiable(
+    db: Database,
+) -> None:
     pm, _ = seed_world(db)
     db.insert_gap(POLYMARKET, pm, "funding", NOW - HOUR_MS, NOW, "<b>cause</b>", "open")
     db.insert_gap(POLYMARKET, pm, "price", NOW - HOUR_MS, NOW, "x", "final")
+    db.insert_gap(POLYMARKET, pm, "price", NOW - 25 * HOUR_MS, NOW - 24 * HOUR_MS, "x", "final")
 
     dashboard = gather(db, (), NOW)
     html = render_html(dashboard)
 
-    assert [g.kind for g in _source(dashboard, POLYMARKET, "funding").open_gaps] == ["funding"]
-    assert _source(dashboard, POLYMARKET, "price").open_gaps == []
-    assert "open funding gap" in html
+    assert [(g.kind, g.status) for g in _source(dashboard, POLYMARKET, "funding").gaps] == [
+        ("funding", "open")
+    ]
+    assert [(g.kind, g.status) for g in _source(dashboard, POLYMARKET, "price").gaps] == [
+        ("price", "final")
+    ]
+    assert "open funding gap" in html and "final price gap" in html
     assert "&lt;b&gt;cause&lt;/b&gt;" in html and "<b>cause</b>" not in html
+
+
+def _two_pairs(db: Database) -> tuple[list[int], list[int]]:
+    seed_pairs(db, ["AAA", "BBB"])
+    targets = db.targets()
+    return (
+        [t.instrument_id for t in targets if t.platform == POLYMARKET],
+        [t.instrument_id for t in targets if t.platform == HYPERLIQUID],
+    )
+
+
+def test_dec14_a_platform_wide_gap_is_listed_once_per_source_and_a_single_instrument_gap_too(
+    db: Database,
+) -> None:
+    pms, _ = _two_pairs(db)
+    for instrument in pms:
+        db.insert_gap(
+            POLYMARKET, instrument, "price", NOW - 2 * HOUR_MS, NOW - HOUR_MS, "o", "final"
+        )
+    db.insert_gap(POLYMARKET, pms[0], "price", NOW - 5 * HOUR_MS, NOW - 4 * HOUR_MS, "o", "final")
+
+    dashboard = gather(db, (), NOW)
+
+    gaps = _source(dashboard, POLYMARKET, "price").gaps
+    assert [(g.starts_at, g.ends_at) for g in gaps] == [
+        (iso(NOW - 5 * HOUR_MS), iso(NOW - 4 * HOUR_MS)),
+        (iso(NOW - 2 * HOUR_MS), iso(NOW - HOUR_MS)),
+    ]
+    assert render_html(dashboard).count(f"final price gap {iso(NOW - 2 * HOUR_MS)}") == 1
+
+
+def test_dec14_the_same_interval_with_another_status_or_cause_is_not_merged(db: Database) -> None:
+    pms, _ = _two_pairs(db)
+    db.insert_gap(POLYMARKET, pms[0], "price", NOW - HOUR_MS, NOW, "o", "open")
+    db.insert_gap(POLYMARKET, pms[1], "price", NOW - HOUR_MS, NOW, "o", "final")
+    db.insert_gap(POLYMARKET, pms[1], "price", NOW - HOUR_MS, NOW, "other", "final")
+
+    assert len(_source(gather(db, (), NOW), POLYMARKET, "price").gaps) == 3
+
+
+def _pair_row_of(html: str, symbol: str) -> str:
+    rows = (row.split("</tr>")[0] + "</tr>" for row in html.split("<tr>"))
+    return next(row for row in rows if row.startswith(f"<td>{symbol}</td>"))
+
+
+def test_dec14_the_pair_row_shows_the_gap_count_and_how_many_are_open_not_the_list(
+    db: Database,
+) -> None:
+    pm, hl = _live_world(db)
+    db.insert_gap(POLYMARKET, pm, "price", NOW - 3 * HOUR_MS, NOW - 2 * HOUR_MS, "x", "final")
+    db.insert_gap(POLYMARKET, pm, "price", NOW - HOUR_MS, NOW, "x", "open")
+    db.insert_gap(HYPERLIQUID, hl, "book_snapshot", NOW - HOUR_MS, NOW, "x", "final")
+
+    row = _pair_row_of(render_html(gather(db, (), NOW)), "AAA")
+
+    assert "<td>3 (1 open)</td>" in row
+    assert "price" not in row and iso(NOW - HOUR_MS) not in row
+
+
+def test_dec14_a_pair_row_without_open_gaps_shows_only_the_count_and_none_when_empty(
+    db: Database,
+) -> None:
+    pm, _ = _live_world(db)
+    assert _pair_row_of(render_html(gather(db, (), NOW)), "AAA").endswith("<td>none</td></tr>")
+    db.insert_gap(POLYMARKET, pm, "price", NOW - HOUR_MS, NOW, "x", "final")
+
+    row = _pair_row_of(render_html(gather(db, (), NOW)), "AAA")
+
+    assert row.endswith("<td>1</td></tr>")
 
 
 def test_ac4_day_and_estimated_return_follow_the_elapsed_days_of_the_run(db: Database) -> None:
@@ -427,19 +506,17 @@ def test_ac4_the_day_never_exceeds_the_horizon(db: Database) -> None:
     assert (view.day, view.horizon_days) == (28, 28)
 
 
-def test_the_pair_gap_row_escapes_its_values(db: Database) -> None:
-    _live_world(db)
+def test_the_source_gap_row_escapes_its_values(db: Database) -> None:
+    seed_world(db)
     dashboard = gather(db, (), NOW)
-    pair = dashboard.runs[0].pairs[0]
-    gap = GapInterval("price", "<i>from</i>", "<u>to</u>", None, "<s>open</s>")
-    hostile = replace(pair, gaps=[("<b>pm</b>", gap)])
-    run = replace(dashboard.runs[0], pairs=[hostile])
+    gap = GapInterval("price", "<i>from</i>", "<u>to</u>", "<em>why</em>", "<s>open</s>")
+    hostile = replace(_source(dashboard, POLYMARKET, "price"), gaps=[gap])
 
-    html = render_html(replace(dashboard, runs=[run]))
+    html = render_html(replace(dashboard, sources=[hostile]))
 
-    for tag in ("b", "i", "u", "s"):
+    for tag in ("i", "u", "em", "s"):
         assert f"<{tag}>" not in html
-    assert "&lt;b&gt;pm&lt;/b&gt; price &lt;i&gt;from&lt;/i&gt;" in html
+    assert "&lt;s&gt;open&lt;/s&gt; price gap &lt;i&gt;from&lt;/i&gt;" in html
 
 
 def test_a_stale_source_renders_a_warning(db: Database) -> None:
@@ -463,3 +540,55 @@ def test_the_dashboard_command_passes_the_configured_assets(
 
     assert cli.main(["dashboard"]) == 0
     assert served == [(tmp_path / "test.db", ("AAA", "BBB"))]
+
+
+def _flat_pair_world(db: Database) -> int:
+    pm, hl = seed_world(db)
+    preregister(db, prereg_text(), REGISTERED_AT)
+    fund(db, hl, H0, 0.0001)
+    run_hours(db, 0)
+    return pm
+
+
+def test_dec13_a_pair_that_never_held_a_position_renders_flat_and_not_applicable(
+    db: Database,
+) -> None:
+    _flat_pair_world(db)
+
+    row = _pair_row_of(render_html(gather(db, (), decision_at(0) + MINUTE_MS)), "AAA")
+
+    cells = row.split("<td>")
+    assert cells[5] == "flat</td>"
+    assert [cells[i].removesuffix("</td>") for i in (6, 7, 8)] == [NOT_APPLICABLE] * 3
+    assert NOT_APPLICABLE != NO_DATA and FLAT == "flat"
+
+
+def test_dec13_a_pair_with_a_closed_position_is_flat_and_still_shows_its_net_breakdown(
+    db: Database,
+) -> None:
+    _live_world(db)
+    with db.conn:
+        db.conn.execute(
+            "UPDATE paper_position SET closed_at = ?, status = 'closed'", (iso_decision(1),)
+        )
+
+    cells = _pair_row_of(render_html(gather(db, (), NOW)), "AAA").split("<td>")
+
+    assert cells[5] == "flat</td>"
+    assert "USD</strong>" in cells[6] and "Funding" in cells[6]
+    assert [cells[i].removesuffix("</td>") for i in (7, 8)] == [NOT_APPLICABLE] * 2
+
+
+def test_dec13_an_open_position_with_a_null_basis_still_renders_no_data(db: Database) -> None:
+    _live_world(db)
+    with db.conn:
+        db.conn.execute(
+            "UPDATE position_measurement SET basis = NULL, polymarket_liquidation_distance = NULL,"
+            " hyperliquid_liquidation_distance = NULL WHERE minute ="
+            " (SELECT max(minute) FROM position_measurement)"
+        )
+
+    cells = _pair_row_of(render_html(gather(db, (), NOW)), "AAA").split("<td>")
+
+    assert "Polymarket" in cells[5]
+    assert [cells[i].removesuffix("</td>") for i in (7, 8)] == [NO_DATA] * 2

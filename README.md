@@ -32,10 +32,10 @@ uv run polyquack variants           # variants registered and run, per method
 uv run polyquack dashboard          # private dashboard on 127.0.0.1:8765 until Ctrl-C; read-only
 ```
 
-The dashboard has no authentication and listens only on the VM's loopback interface. Reach it from your computer through an SSH tunnel and keep the session open while you browse `http://127.0.0.1:8765`:
+The dashboard has no authentication and listens only on the VM's loopback interface. Reach it from your computer through an SSH tunnel and keep the session open while you browse `http://127.0.0.1:<free local port>`. The local port may already be in use on your computer; any free port works (for example 8765, or 8766 if that one is taken). Use the VM's address, not a hostname. The server port, 8765, stays as is:
 
 ```
-ssh -t -L 8765:127.0.0.1:8765 <vm> sudo -u polyquack env POLYQUACK_DB=/var/lib/polyquack/polyquack.db /opt/polyquack/app/.venv/bin/polyquack dashboard
+ssh -t -L <free local port>:127.0.0.1:8765 <user>@<vm address> sudo -u polyquack env POLYQUACK_DB=/var/lib/polyquack/polyquack.db /opt/polyquack/app/.venv/bin/polyquack dashboard
 ```
 
 When the set of pairs to ingest changes (a pair is added, delisted or leaves the filter), the service logs the change and exits with status 0; systemd restarts it with the new set.

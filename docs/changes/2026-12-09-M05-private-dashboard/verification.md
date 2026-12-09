@@ -1,9 +1,9 @@
 # M05 — Private dashboard over an SSH tunnel Verification
 
 Verdict: Pass
-Acceptance: Pending — author acceptance of the change, including DEC-13/DEC-14 as rendered; VM QA completion (vm-qa-log.md: `ss -ltnp`, measured load time, ingestion journal)
+Acceptance: Accepted — the author, 2026-12-09, «Sí, acepto» (after VM QA in vm-qa-log.md, with L-1 accepted)
 Verified by: reviewer subagent (medium)
-Open limitations: None
+Open limitations: None (L-1 accepted with follow-up none)
 
 Size: medium
 Reliability: strict
@@ -101,6 +101,7 @@ Actual: about 0.5 s reported by the main thread, not verified by the reviewer; j
 ## Accepted Limitations
 | ID | Finding | Accepted by | Date | Follow-up |
 |---|---|---|---|---|
+| L-1 | VM QA did not capture `ss -ltnp` while the dashboard was running; the loopback bind rests on `HOST = "127.0.0.1"` and `test_ac1_the_server_binds_to_loopback_only` (bind mutation killed) | the author | 2026-12-09 | none |
 
 ## Canonical Design Synchronization
 | Artifact | Expected | Observed | Status |

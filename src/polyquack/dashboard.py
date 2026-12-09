@@ -19,31 +19,20 @@ from polyquack.evaluation.runner import (
 )
 from polyquack.evaluation.verdict import Amounts, annual_return, max_collateral, position_amounts
 from polyquack.ingestion.platforms import HYPERLIQUID, POLYMARKET
-from polyquack.ingestion.service import FUNDING_DEADLINE_AFTER_HOUR_MS
-from polyquack.status import GapInterval, latest_readings, recent_gaps
-from polyquack.storage.db import Database, Target
-from polyquack.times import HOUR_MS, MINUTE_MS, floor_to, from_iso, iso
+from polyquack.source_status import SOURCE_KIND_OF_GAP, gather_sources
+from polyquack.source_status import Source as Source
+from polyquack.status import GapInterval, recent_gaps
+from polyquack.storage.db import Database
+from polyquack.times import MINUTE_MS, from_iso, iso
 
 HOST = "127.0.0.1"
 # shortcut: fixed port, add an option if it ever collides.
 PORT = 8765
-STALE_AFTER_MS = 15 * MINUTE_MS
 NO_DATA = '<span class="no-data">&#8709; no data</span>'
 NOT_APPLICABLE = (
     '<span class="na" role="img" aria-label="not applicable" title="not applicable">&mdash;</span>'
 )
 FLAT = "flat"
-
-_SOURCE_KIND_OF_GAP = {"funding": "funding", "book_snapshot": "book", "price": "price"}
-
-
-@dataclass(frozen=True)
-class Source:
-    platform: str
-    kind: str
-    latest_ms: int | None
-    stale: bool
-    gaps: list[GapInterval]
 
 
 @dataclass(frozen=True)
@@ -94,7 +83,7 @@ class Dashboard:
 
 def gather(db: Database, assets: tuple[str, ...], now_ms: int) -> Dashboard:
     targets = db.targets(assets)
-    sources = _sources(db, targets, now_ms)
+    sources = gather_sources(db, targets, now_ms)
     pairs = load_pairs(db)
     latest = [s.latest_ms for s in sources if s.latest_ms is not None]
     return Dashboard(
@@ -104,50 +93,6 @@ def gather(db: Database, assets: tuple[str, ...], now_ms: int) -> Dashboard:
         [_run_view(db, run, pairs, now_ms) for run in live_runs(db)],
         _finished_runs(db),
     )
-
-
-def _is_stale(kind: str, latest_ms: int | None, now_ms: int) -> bool:
-    if latest_ms is None:
-        return True
-    if kind == "funding":
-        hour_ms = floor_to(latest_ms + HOUR_MS // 2, HOUR_MS)
-        return now_ms > hour_ms + HOUR_MS + FUNDING_DEADLINE_AFTER_HOUR_MS
-    return now_ms - latest_ms > STALE_AFTER_MS
-
-
-def _sources(db: Database, targets: list[Target], now_ms: int) -> list[Source]:
-    sources: list[Source] = []
-    for platform in dict.fromkeys(t.platform for t in targets):
-        latest: dict[str, list[int]] = {"funding": [], "book": [], "price": []}
-        gaps: dict[str, dict[tuple[str, str, str, str | None, str], GapInterval]] = {
-            "funding": {},
-            "book": {},
-            "price": {},
-        }
-        for target in (t for t in targets if t.platform == platform):
-            readings = latest_readings(db, target.instrument_id)
-            for kind, row in (
-                ("funding", readings.funding),
-                ("book", readings.book),
-                ("price", readings.price),
-            ):
-                if row is not None:
-                    latest[kind].append(from_iso(row[0]))
-            for gap in recent_gaps(db, target.instrument_id, now_ms):
-                key = (gap.kind, gap.starts_at, gap.ends_at, gap.cause, gap.status)
-                gaps[_SOURCE_KIND_OF_GAP[gap.kind]].setdefault(key, gap)
-        for kind, moments in latest.items():
-            latest_ms = max(moments, default=None)
-            sources.append(
-                Source(
-                    platform,
-                    kind,
-                    latest_ms,
-                    _is_stale(kind, latest_ms, now_ms),
-                    sorted(gaps[kind].values(), key=lambda g: g.starts_at),
-                )
-            )
-    return sources
 
 
 def _run_view(db: Database, run: LiveRun, pairs: dict[int, Pair], now_ms: int) -> RunView:
@@ -309,7 +254,7 @@ page generated {_text(iso(dashboard.now_ms))}</p>
 def _source_row(source: Source) -> str:
     state = '<span class="warn">No recent data</span>' if source.stale else "Up to date"
     gaps = "".join(
-        f"<div>{_text(g.status)} {_text(_SOURCE_KIND_OF_GAP[g.kind])} gap {_text(g.starts_at)} to"
+        f"<div>{_text(g.status)} {_text(SOURCE_KIND_OF_GAP[g.kind])} gap {_text(g.starts_at)} to"
         f" {_text(g.ends_at)}, cause {_text(g.cause)}</div>"
         for g in source.gaps
     )

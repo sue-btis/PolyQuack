@@ -270,8 +270,8 @@ Table verdict {
 
 Table study {
   id integer [pk]
-  title text [not null]
-  content text [not null, note: 'path or body of the study']
-  visibility text [not null, default: 'private']
+  title text [not null, unique, note: 'loading a file with the same title replaces its content']
+  content text [not null, note: 'body of the study: the file loaded with `polyquack study`, without its title line']
+  visibility text [not null, default: 'private', note: 'public | private; set with `polyquack visibility study`']
   updated_at datetime [not null]
 }

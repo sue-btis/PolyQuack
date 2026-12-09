@@ -30,6 +30,9 @@ uv run polyquack reevaluate VARIANT # re-decide a variant's live period over sto
 uv run polyquack verdict RUN        # verdict, breakdown, excluded pairs and variants tested of a run
 uv run polyquack variants           # variants registered and run, per method
 uv run polyquack dashboard          # private dashboard on 127.0.0.1:8765 until Ctrl-C; read-only
+uv run polyquack study FILE         # add or update a study from a text file whose first line is `# <title>`; private until published
+uv run polyquack visibility method|study NAME public|private   # decide what the public view may show
+uv run polyquack export DIR         # write the public site, DIR/index.html; reads the database read-only
 ```
 
 The dashboard has no authentication and listens only on the VM's loopback interface. Reach it from your computer through an SSH tunnel and keep the session open while you browse `http://127.0.0.1:<free local port>`. The local port may already be in use on your computer; any free port works (for example 8765, or 8766 if that one is taken). Use the VM's address, not a hostname. The server port, 8765, stays as is:
@@ -93,6 +96,32 @@ snapshot (either platform counts). The live run stops there as `complete`. `reev
 the verdict (`continue` at an annual return on the maximum collateral of at least 10%, `discard`
 below, `investigate_further` with an undefined return when no position was opened). Two
 re-evaluations over the same data are identical. `verdict RUN` prints the result.
+
+## Public view
+
+The public site is one static page, `index.html`, with the methodology (`src/polyquack/site/methodology.md`), the ingestion status (per platform and kind of data: latest reading, up to date or not, gaps of the last 24 h) and the studies marked public. It never shows a pair, price or rate, and it publishes nothing from any method, even a public one: the exporter reads only the ingestion tables and the public studies, and imports no evaluation code.
+
+Studies and methods are born private. `study FILE` reads a UTF-8 text file: the first line is `# <title>` and the rest is the content (lines starting `# ` and `## ` are headings, blank-line-separated blocks are paragraphs, nothing else is interpreted and all text is escaped). Loading a file with the same title replaces the content and keeps its visibility. `visibility study TITLE public` makes a study appear on the next export; `visibility method NAME public|private` records the choice for a method, which publishes nothing yet.
+
+Generate the site on the VM and copy it to your computer:
+
+```
+sudo -u polyquack env POLYQUACK_DB=/var/lib/polyquack/polyquack.db /opt/polyquack/app/.venv/bin/polyquack export /tmp/polyquack-site
+scp <user>@<vm address>:/tmp/polyquack-site/index.html .
+```
+
+The page is a snapshot of the moment it was generated; export again to refresh it. Publishing is manual and needs no token on the VM. From a checkout on your computer, keep the site on a `gh-pages` branch that holds only the generated page (the first time, create it as an orphan branch in a separate worktree):
+
+```
+git worktree add --orphan -b gh-pages ../polyquack-pages     # first time only
+cp index.html ../polyquack-pages/index.html
+cd ../polyquack-pages
+git add index.html
+git commit -m "Update the public site"
+git push -u origin gh-pages
+```
+
+Later publications repeat the last four commands from `../polyquack-pages`. Read the page before pushing: a published page cannot be withdrawn. One time only, in the GitHub repository settings, set Pages to deploy from the `gh-pages` branch, root folder; the site is then served at `https://<owner>.github.io/<repository>/`.
 
 ## Service on the VM
 

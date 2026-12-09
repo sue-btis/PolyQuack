@@ -58,4 +58,13 @@ flowchart TB
     AF --> AG[Verdict with breakdown, excluded pairs and variants tested]
   end
 
+  subgraph F004["F-004 Private dashboard (M05; FR-027 to FR-030; NFR-009)"]
+    direction LR
+    DA[Author opens an SSH tunnel and runs the dashboard command in that session] --> DB[Open the page in the browser on the author's computer]
+    DB --> DC[Every page load reads the database read-only]
+    DC --> DD[Sources with a no-data warning, E1 per pair of each run in progress, progress toward the verdict]
+    DD -- value absent --> DE[Shown as no data, never as zero]
+    DD --> DF[Data as of the latest stored reading, and the page time]
+  end
+
   M --> P

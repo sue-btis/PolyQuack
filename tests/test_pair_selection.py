@@ -404,7 +404,7 @@ def test_f3_hour_utc_23_is_accepted_and_24_is_rejected() -> None:
 
 
 def planned_cause(db: Database, may_open: bool, selected: bool) -> tuple[str, str | None]:
-    pair = runner._load_pairs(db)[1]
+    pair = runner.load_pairs(db)[1]
     rule = parse_preregistration(prereg_text(rules=selection_rules(1, 1, 0)))
     reader = Reader(db.conn, decision_at(5))
     outcome = runner._plan(db, reader, rule, pair, None, decision_at(5), may_open, selected)

@@ -29,6 +29,13 @@ uv run polyquack evaluate           # decide every due hour on paper; run hourly
 uv run polyquack reevaluate VARIANT # re-decide a variant's live period over stored data, as a new run
 uv run polyquack verdict RUN        # verdict, breakdown, excluded pairs and variants tested of a run
 uv run polyquack variants           # variants registered and run, per method
+uv run polyquack dashboard          # private dashboard on 127.0.0.1:8765 until Ctrl-C; read-only
+```
+
+The dashboard has no authentication and listens only on the VM's loopback interface. Reach it from your computer through an SSH tunnel and keep the session open while you browse `http://127.0.0.1:8765`:
+
+```
+ssh -t -L 8765:127.0.0.1:8765 <vm> sudo -u polyquack env POLYQUACK_DB=/var/lib/polyquack/polyquack.db /opt/polyquack/app/.venv/bin/polyquack dashboard
 ```
 
 When the set of pairs to ingest changes (a pair is added, delisted or leaves the filter), the service logs the change and exits with status 0; systemd restarts it with the new set.

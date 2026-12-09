@@ -9,6 +9,7 @@ import httpx
 
 from polyquack.completeness import render_completeness
 from polyquack.config import Config
+from polyquack.dashboard import serve
 from polyquack.evaluation.preregistration import (
     InvalidPreregistration,
     preregister,
@@ -111,6 +112,7 @@ def main(argv: list[str] | None = None) -> int:
             "variants",
             "reevaluate",
             "verdict",
+            "dashboard",
         ),
     )
     parser.add_argument(
@@ -138,6 +140,7 @@ def main(argv: list[str] | None = None) -> int:
             "evaluate",
             "reevaluate",
             "verdict",
+            "dashboard",
         ):
             if not Path(config.db_path).exists():
                 print(f"No database at {config.db_path}", file=sys.stderr)
@@ -148,6 +151,9 @@ def main(argv: list[str] | None = None) -> int:
                 return _reevaluate(config, args.file)
             if args.command == "verdict":
                 return _verdict(config, args.file)
+            if args.command == "dashboard":
+                serve(config.db_path, config.assets)
+                return 0
             db = Database(config.db_path, read_only=True)
             now_ms = int(time.time() * 1000)
             if args.command == "variants":

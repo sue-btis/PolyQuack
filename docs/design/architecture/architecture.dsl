@@ -25,7 +25,7 @@ workspace "Polyquack" "Quantitative research on funding between Polymarket Perps
         polyquack.dashboard -> polyquack.database "Reads"
         polyquack.exporter -> polyquack.database "Reads only what is marked public"
         polyquack.exporter -> hosting "Publishes the generated site" "HTTPS"
-        author -> polyquack.dashboard "Browses through an SSH tunnel" "HTTPS over SSH"
+        author -> polyquack.dashboard "Browses on demand, while a command runs in the SSH session that opens the tunnel" "HTTP inside an SSH tunnel"
         author -> polyquack.evaluator "Preregisters variants and requests re-evaluations" "Command line over SSH"
         visitor -> hosting "Reads the public view" "HTTPS"
 

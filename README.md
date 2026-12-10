@@ -3,7 +3,7 @@
 Ingestion of hourly funding, per-minute mark and index prices and per-minute order book
 snapshots from Polymarket Perps and Hyperliquid, for every paired pair that is not delisted
 (optionally narrowed by a filter), and paper evaluation of preregistered methods on that data.
-Design: `docs/`. Current change: `docs/changes/2026-11-09-M03-e1-paper-evaluation/`.
+Design: `docs/`. Changes, with their specs and verification: `docs/changes/`. Public studies: `docs/studies/`.
 
 ## Development
 

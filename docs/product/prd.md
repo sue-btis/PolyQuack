@@ -324,7 +324,7 @@ No MVP function requires reacting in under 1 minute. All of them work from a hom
 
 ## 13. Success Criteria
 
-- SC-001 — Ingestion runs 4 weeks straight meeting NFR-002 and NFR-003.
+- SC-001 — Ingestion runs 4 weeks straight meeting NFR-002 and NFR-003. Met on 2026-12-10: `completeness --days 28` on the VM (2026-11-12T15:00Z to 2026-12-10T15:00Z) gives funding 672/672 hours (100%) on all 76 instruments and books between 96.7% (PENDLE on Polymarket Perps) and 99.4% of minutes.
 - SC-002 — On day 28 of paper trading, Polyquack issues E1's verdict with its breakdown, with no manual intervention in the calculation.
 - SC-003 — The NFR-001 audit comes out with no differences.
 - SC-004 — The NFR-008 test comes out with no violations in E1's run.

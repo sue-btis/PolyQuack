@@ -329,7 +329,7 @@ No MVP function requires reacting in under 1 minute. All of them work from a hom
 - SC-003 — The NFR-001 audit comes out with no differences.
 - SC-004 — The NFR-008 test comes out with no violations in E1's run.
 - SC-005 — Re-evaluating E1 with the same data reproduces the exact verdict (NFR-007).
-- SC-006 — The public view is online with the methodology and at least one published study. Pending: M06 publishes the methodology and the ingestion status; no study is published yet.
+- SC-006 — The public view is online with the methodology and at least one published study. Met on 2026-12-10: the funding spread study (`docs/studies/funding-spread.md`) is published at https://sue-btis.github.io/PolyQuack/ next to the methodology.
 
 ## 14. Future Product Scope
 
